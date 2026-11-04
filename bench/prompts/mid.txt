@@ -1,0 +1,15 @@
+端侧大模型的部署受限于内存带宽与可用显存，而非算力峰值。在手机上，模型权重通常被量化到四比特以压缩体积，推理时仍需按顺序读出全部权重，因此解码速度主要由内存带宽决定。KV cache 随上下文长度线性增长，是长文本场景下的主要显存开销来源。推测解码通过草稿模型并行预测多个候选 token，再交给目标模型校验，在显存允许时可以换来更低的单 token 延迟。批处理把多个请求拼成一个矩阵乘法，提高算术强度，但会让每个请求的首 token 等待时间变长。量化、KV cache 策略与批调度三者之间存在明确的取舍关系，任何一项优化都不是无条件收益。Edge deployment of large language models is limited by memory bandwidth rather than peak compute. Quantizing weights to four bits shrinks the footprint, while decoding still streams every weight once per token, so throughput tracks bandwidth. The key-value cache grows linearly with context length and dominates memory in long-context workloads. Speculative decoding trades extra memory for lower per-token latency. Batching raises arithmetic intensity and aggregate throughput but increases time to first token for each individual request. 以下是一段示例代码：
+def attention(q, k, v, mask=None):
+    scale = q.shape[-1] ** -0.5
+    logits = q @ k.transpose(-2, -1) * scale
+    if mask is not None:
+        logits = logits.masked_fill(mask == 0, float('-inf'))
+    return logits.softmax(dim=-1) @ v
+端侧大模型的部署受限于内存带宽与可用显存，而非算力峰值。在手机上，模型权重通常被量化到四比特以压缩体积，推理时仍需按顺序读出全部权重，因此解码速度主要由内存带宽决定。KV cache 随上下文长度线性增长，是长文本场景下的主要显存开销来源。推测解码通过草稿模型并行预测多个候选 token，再交给目标模型校验，在显存允许时可以换来更低的单 token 延迟。批处理把多个请求拼成一个矩阵乘法，提高算术强度，但会让每个请求的首 token 等待时间变长。量化、KV cache 策略与批调度三者之间存在明确的取舍关系，任何一项优化都不是无条件收益。Edge deployment of large language models is limited by memory bandwidth rather than peak compute. Quantizing weights to four bits shrinks the footprint, while decoding still streams every weight once per token, so throughput tracks bandwidth. The key-value cache grows linearly with context length and dominates memory in long-context workloads. Speculative decoding trades extra memory for lower per-token latency. Batching raises arithmetic intensity and aggregate throughput but increases time to first token for each individual request. 以下是一段示例代码：
+def attention(q, k, v, mask=None):
+    scale = q.shape[-1] ** -0.5
+    logits = q @ k.transpose(-2, -1) * scale
+    if mask is not None:
+        logits = logits.
+
+请用一句话概括上述内容的核心结论，不要再重复原文。
