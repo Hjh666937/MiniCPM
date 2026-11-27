@@ -23,6 +23,7 @@
 
 import argparse
 import json
+import re
 import statistics
 import subprocess
 import sys
@@ -118,15 +119,35 @@ def build_command(args, n_prompt: int) -> list:
     return cmd
 
 
-def parse_bench_json(stdout: str) -> list:
-    """从 llama-bench 的 JSON 输出中取出 pp / tg 两条结果。"""
-    start = stdout.find("[")
+_RE_BUFFER = re.compile(r"CUDA0 (?:(model|KV|compute) buffer size)\s*=\s*([\d.]+) MiB")
+
+
+def parse_buffers(stdout: str) -> dict:
+    """解析 llama.cpp 自身报告的 CUDA0 显存 buffer（权威归因，优于 GGUF 体积）。"""
+    keys = {"model": "cuda_model_mb", "KV": "cuda_kv_mb", "compute": "cuda_compute_mb"}
+    vals = {}
+    for kind, num in _RE_BUFFER.findall(stdout):
+        key = keys[kind]
+        vals[key] = max(vals.get(key, 0.0), float(num))
+    return vals
+
+
+def parse_bench_json(stdout: str) -> dict:
+    """从 llama-bench 的 JSON 输出中取出 pp / tg 两条结果。
+
+    -v 会在 JSON 前后插入日志行，所以从最后一个行首 '[' 开始解析。
+    """
+    start = -1
+    for match in re.finditer(r"(?m)^\[", stdout):
+        start = match.start()
     if start < 0:
-        return []
+        return {}
     try:
         entries = json.loads(stdout[start:])
     except json.JSONDecodeError:
-        return []
+        return {}
+    if not isinstance(entries, list):
+        return {}
 
     parsed = {}
     for e in entries:
@@ -144,6 +165,30 @@ def parse_bench_json(stdout: str) -> list:
         elif n_prompt == 0 and n_gen > 0:
             parsed["decode"] = item
     return parsed
+
+
+def query_buffers(args, ctx: int) -> dict:
+    """单独用 llama-cli -v 加载一次模型，取 llama.cpp 报告的 buffer 大小。
+
+    llama-bench 的 -v 会把日志插进 JSON 输出里，导致解析失败，所以分开跑。
+    这一步只加载 + 生成 1 token，代价是一次模型加载。
+    """
+    if not args.llama_cli:
+        return {}
+    cmd = [args.llama_cli, "-m", str(args.model), "-p", "hi", "-n", "1",
+           "-st", "-v", "-c", str(ctx),
+           "-ngl", str(0 if args.device == "cpu" else args.ngl)]
+    if args.kv_type:
+        cmd += ["-ctk", args.kv_type, "-ctv", args.kv_type_v or args.kv_type]
+    if args.flash_attn:
+        cmd += ["-fa", "1"]
+    try:
+        out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, encoding="utf-8", errors="replace",
+                             timeout=args.timeout).stdout
+    except Exception:
+        return {}
+    return parse_buffers(out)
 
 
 def run_once(cmd: list, args) -> dict:
@@ -165,6 +210,7 @@ def run_once(cmd: list, args) -> dict:
         sampler.stop()
 
     result = parse_bench_json(out)
+    result.update(parse_buffers(out))
     result["exit_code"] = proc.returncode
     result["gpu_peak_mb"] = sampler.gpu_peak
     result["rss_peak_mb"] = sampler.rss_peak_mb
@@ -188,8 +234,13 @@ def derive_metrics(run: dict, args, info: dict, baseline_gpu: float, n_prompt: i
 
     peak_mb = (run["gpu_peak_mb"] - baseline_gpu) if args.device != "cpu" else run["rss_peak_mb"]
     ctx_for_kv = args.ctx or (n_prompt + args.max_tokens)
-    kv_mb = kv_cache_mb(info, ctx_for_kv, args.kv_type or "f16", batch=1)
-    w_mb = weight_mb(args.model)
+    kv_formula = kv_cache_mb(info, ctx_for_kv, args.kv_type or "f16", batch=1)
+    gguf_mb = weight_mb(args.model)
+
+    # 优先用 llama.cpp 自己报告的 buffer：GGUF 体积会高估显存（部分张量留 host）
+    model_mb = run.get("cuda_model_mb") or gguf_mb
+    kv_mb = run.get("cuda_kv_mb") or kv_formula
+    compute_mb = run.get("cuda_compute_mb") or 0.0
 
     return {
         "ttft_ms": round(ttft_ms, 2) if ttft_ms else None,
@@ -201,10 +252,13 @@ def derive_metrics(run: dict, args, info: dict, baseline_gpu: float, n_prompt: i
         "in_tokens": prompt_tokens,
         "out_tokens": gen_tokens,
         "kv_ctx": ctx_for_kv,
-        "vram_weights_mb": round(w_mb, 1),
+        "gguf_weights_mb": round(gguf_mb, 1),
+        "vram_model_mb": round(model_mb, 1),
         "vram_kv_mb": round(kv_mb, 1),
+        "vram_kv_formula_mb": round(kv_formula, 1),
+        "vram_compute_mb": round(compute_mb, 1),
         "vram_peak_mb": round(peak_mb, 1),
-        "vram_residual_mb": round(peak_mb - w_mb - kv_mb, 1),
+        "vram_residual_mb": round(peak_mb - model_mb - kv_mb - compute_mb, 1),
     }
 
 
@@ -227,6 +281,8 @@ def main() -> int:
     p.add_argument("--ubatch", type=int, default=None, help="-ub 物理批大小")
     p.add_argument("--flash-attn", action="store_true", help="开启 -fa 1")
     p.add_argument("--llama-bench", default="llama-bench")
+    p.add_argument("--llama-cli", default="llama-cli",
+                   help="用于探测 buffer 大小；设为空字符串则跳过")
     p.add_argument("--reps", type=int, default=3, help="每项测试重复次数（llama-bench -r）")
     p.add_argument("--timeout", type=int, default=900, help="单次运行超时（秒）")
     p.add_argument("--out", default=str(Path(__file__).parent / "results"))
@@ -257,6 +313,8 @@ def main() -> int:
         print("[错误] 未解析到 llama-bench 结果，原始输出：", file=sys.stderr)
         print(run.get("stdout_tail", ""), file=sys.stderr)
         return 1
+    ctx_probe = args.ctx or (n_prompt + args.max_tokens)
+    run.update(query_buffers(args, ctx_probe))
 
     record = {
         "label": label, "tag": args.tag,
@@ -281,7 +339,8 @@ def main() -> int:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     keys = ("ttft_ms", "tpot_ms", "decode_tps", "chars_per_sec_est",
-            "vram_weights_mb", "vram_kv_mb", "vram_peak_mb", "vram_residual_mb")
+            "vram_model_mb", "vram_kv_mb", "vram_compute_mb", "vram_peak_mb",
+            "vram_residual_mb")
     print(json.dumps({k: record[k] for k in keys}, ensure_ascii=False, indent=2))
     print(f"-> {out_file}")
     return 0
