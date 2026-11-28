@@ -1,0 +1,172 @@
+{
+  "stage": "s6_offload_summary",
+  "model": "MiniCPM4.1-8B-Q4_K_M",
+  "note": "预算为人为设定，模拟小显存设备",
+  "tiers": {
+    "short": {
+      "points": [
+        {
+          "ngl": 0,
+          "decode_tps": 4.97,
+          "ttft_ms": 602.59,
+          "peak_mb": 4937.6
+        },
+        {
+          "ngl": 4,
+          "decode_tps": 4.35,
+          "ttft_ms": 517.87,
+          "peak_mb": 915.0
+        },
+        {
+          "ngl": 8,
+          "decode_tps": 4.92,
+          "ttft_ms": 448.13,
+          "peak_mb": 1450.0
+        },
+        {
+          "ngl": 12,
+          "decode_tps": 5.8,
+          "ttft_ms": 387.76,
+          "peak_mb": 1995.0
+        },
+        {
+          "ngl": 16,
+          "decode_tps": 7.02,
+          "ttft_ms": 343.0,
+          "peak_mb": 2518.0
+        },
+        {
+          "ngl": 20,
+          "decode_tps": 8.62,
+          "ttft_ms": 266.57,
+          "peak_mb": 3043.0
+        },
+        {
+          "ngl": 24,
+          "decode_tps": 12.05,
+          "ttft_ms": 204.68,
+          "peak_mb": 3578.0
+        },
+        {
+          "ngl": 28,
+          "decode_tps": 18.97,
+          "ttft_ms": 149.63,
+          "peak_mb": 4107.0
+        },
+        {
+          "ngl": 32,
+          "decode_tps": 34.0,
+          "ttft_ms": 80.28,
+          "peak_mb": 4661.0
+        }
+      ],
+      "budgets": {
+        "3000": {
+          "best_ngl": 16,
+          "decode_tps": 7.02,
+          "ttft_ms": 343.0,
+          "peak_mb": 2518.0,
+          "feasible_ngl": [
+            4,
+            8,
+            12,
+            16
+          ]
+        },
+        "2000": {
+          "best_ngl": 12,
+          "decode_tps": 5.8,
+          "ttft_ms": 387.76,
+          "peak_mb": 1995.0,
+          "feasible_ngl": [
+            4,
+            8,
+            12
+          ]
+        }
+      }
+    },
+    "long": {
+      "points": [
+        {
+          "ngl": 0,
+          "decode_tps": 4.96,
+          "ttft_ms": 12166.2,
+          "peak_mb": 5286.1
+        },
+        {
+          "ngl": 4,
+          "decode_tps": 4.37,
+          "ttft_ms": 11579.1,
+          "peak_mb": 1049.0
+        },
+        {
+          "ngl": 8,
+          "decode_tps": 5.1,
+          "ttft_ms": 10586.7,
+          "peak_mb": 1610.0
+        },
+        {
+          "ngl": 12,
+          "decode_tps": 5.76,
+          "ttft_ms": 9620.82,
+          "peak_mb": 2178.0
+        },
+        {
+          "ngl": 16,
+          "decode_tps": 7.03,
+          "ttft_ms": 8693.11,
+          "peak_mb": 2723.0
+        },
+        {
+          "ngl": 20,
+          "decode_tps": 8.6,
+          "ttft_ms": 7777.3,
+          "peak_mb": 3273.0
+        },
+        {
+          "ngl": 24,
+          "decode_tps": 12.28,
+          "ttft_ms": 6799.18,
+          "peak_mb": 3844.0
+        },
+        {
+          "ngl": 28,
+          "decode_tps": 18.92,
+          "ttft_ms": 5824.41,
+          "peak_mb": 4394.0
+        },
+        {
+          "ngl": 32,
+          "decode_tps": 34.14,
+          "ttft_ms": 4789.44,
+          "peak_mb": 4979.0
+        }
+      ],
+      "budgets": {
+        "3000": {
+          "best_ngl": 16,
+          "decode_tps": 7.03,
+          "ttft_ms": 8693.11,
+          "peak_mb": 2723.0,
+          "feasible_ngl": [
+            4,
+            8,
+            12,
+            16
+          ]
+        },
+        "2000": {
+          "best_ngl": 8,
+          "decode_tps": 5.1,
+          "ttft_ms": 10586.7,
+          "peak_mb": 1610.0,
+          "feasible_ngl": [
+            4,
+            8
+          ]
+        }
+      }
+    }
+  }
+}
