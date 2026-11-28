@@ -40,6 +40,7 @@ def run_once(a, ctx, pl):
         "-c", str(ctx), "-b", str(a.n_batch), "-ub", str(a.ubatch),
         "-ngl", str(a.ngl), "-ctk", a.kv_type, "-ctv", a.kv_type,
         "-npp", str(a.npp), "-ntg", str(a.ntg), "-npl", str(pl),
+        "-kvu" if a.kv_layout == "unified" else "-no-kvu",
         "--output-format", "jsonl",
     ]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -78,6 +79,8 @@ def main():
     ap.add_argument("--n-batch", type=int, default=2048)
     ap.add_argument("--ubatch", type=int, default=512)
     ap.add_argument("--kv-type", default="f16")
+    ap.add_argument("--kv-layout", choices=["unified", "split"], default="unified",
+                    help="unified=所有序列共用一个 KV 池；split=每序列独立 KV buffer")
     ap.add_argument("--ngl", type=int, default=99)
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--timeout", type=int, default=1800)
@@ -124,6 +127,7 @@ def main():
             "n_batch": a.n_batch,
             "ubatch": a.ubatch,
             "kv_type": a.kv_type,
+            "kv_layout": a.kv_layout,
             "in_tokens_per_req": a.npp,
             "out_tokens_per_req": a.ntg,
             "concurrency": pl,
