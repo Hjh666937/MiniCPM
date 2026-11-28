@@ -59,7 +59,9 @@ def run_once(a, ctx, pl):
     for line in out.splitlines():
         line = line.strip()
         if line.startswith("{") and '"pl"' in line:
-            return json.loads(line), sampler.gpu_peak
+            # CPU 下没有显存，取进程 RSS
+            peak = sampler.gpu_peak if a.ngl > 0 else sampler.rss_peak_mb
+            return json.loads(line), peak
     raise RuntimeError("未找到并发结果行:\n" + out[-1500:])
 
 
@@ -86,7 +88,7 @@ def main():
 
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    baseline = gpu_baseline_mb()
+    baseline = gpu_baseline_mb() if a.ngl > 0 else 0.0
     print(f"GPU 基线显存 {baseline:.0f} MiB（峰值会扣掉这部分）", flush=True)
 
     for pl in [int(x) for x in a.concurrency.split(",")]:
@@ -115,6 +117,7 @@ def main():
             "tag": a.tag,
             "backend": "llama-batched-bench",
             "device": "cuda" if a.ngl > 0 else "cpu",
+            "mem_kind": "gpu_vram" if a.ngl > 0 else "ram_rss",
             "ngl": a.ngl,
             "ctx_mode": a.ctx_mode,
             "ctx": ctx,
