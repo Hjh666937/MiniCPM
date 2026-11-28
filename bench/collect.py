@@ -243,6 +243,8 @@ def derive_metrics(run: dict, args, info: dict, baseline_gpu: float, n_prompt: i
     compute_mb = run.get("cuda_compute_mb") or 0.0
 
     return {
+        # CPU 模式下没有显存，peak 取的是进程 RSS，下面 vram_* 字段此时应读作内存
+        "mem_kind": "ram_rss" if args.device == "cpu" else "gpu_vram",
         "ttft_ms": round(ttft_ms, 2) if ttft_ms else None,
         "tpot_ms": round(tpot_ms, 3) if tpot_ms else None,
         "total_ms_est": round(total_ms, 1),
